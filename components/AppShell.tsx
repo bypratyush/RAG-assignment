@@ -5,7 +5,7 @@ import Sidebar from './Sidebar';
 import ChatCard from './ChatCard';
 import { Message, AttachedFile, HistoryItem } from '@/types/chat';
 
-const BACKEND = 'http://localhost:8000';
+const BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:8000';
 
 const MOCK_HISTORY: HistoryItem[] = [
   { id: 'h1', label: 'RAG pipeline overview', color: '#6366f1', initial: 'R' },
