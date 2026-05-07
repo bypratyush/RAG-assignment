@@ -1,0 +1,163 @@
+"""
+FastAPI server — uses Groq (free) for LLM inference.
+Switch LLM_BACKEND to "bedrock" once AWS model access is approved.
+"""
+
+import os
+import json
+import boto3
+from groq import Groq
+from dotenv import load_dotenv
+from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from rag_engine import ingest_document, retrieve, has_document, warmup
+
+load_dotenv()
+
+app = FastAPI(title="RAG Backend")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# ── LLM config ─────────────────────────────────────────────────────────────────
+# Set to "bedrock" once AWS Anthropic use-case form is approved
+LLM_BACKEND = "groq"
+
+groq_client = Groq(api_key=os.environ.get("GROQ_API_KEY", ""))
+
+bedrock = boto3.client(
+    service_name="bedrock-runtime",
+    region_name=os.environ.get("AWS_DEFAULT_REGION", "us-east-1"),
+    aws_access_key_id=os.environ.get("AWS_ACCESS_KEY_ID"),
+    aws_secret_access_key=os.environ.get("AWS_SECRET_ACCESS_KEY"),
+)
+
+SYSTEM_PROMPT_WITH_CONTEXT = (
+    "You are a helpful assistant. Answer the user's question using ONLY the "
+    "context provided below. If the answer is not present in the context, say so clearly. "
+    "Do not make up information."
+)
+
+SYSTEM_PROMPT_NO_CONTEXT = (
+    "You are a helpful assistant. Answer the user's question to the best of your ability."
+)
+
+
+def call_groq(system: str, user_message: str) -> str:
+    completion = groq_client.chat.completions.create(
+        model="llama-3.1-8b-instant",
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": user_message},
+        ],
+        temperature=0.2,
+        max_tokens=1024,
+    )
+    return completion.choices[0].message.content
+
+
+def call_bedrock(system: str, user_message: str) -> str:
+    body = json.dumps({
+        "anthropic_version": "bedrock-2023-05-31",
+        "max_tokens": 1024,
+        "temperature": 0.2,
+        "system": system,
+        "messages": [{"role": "user", "content": user_message}],
+    })
+    response = bedrock.invoke_model(
+        modelId="anthropic.claude-3-haiku-20240307-v1:0",
+        contentType="application/json",
+        accept="application/json",
+        body=body,
+    )
+    result = json.loads(response["body"].read())
+    return result["content"][0]["text"]
+
+
+def call_llm(system: str, user_message: str) -> str:
+    if LLM_BACKEND == "bedrock":
+        return call_bedrock(system, user_message)
+    return call_groq(system, user_message)
+
+
+# ── Startup warmup ─────────────────────────────────────────────────────────────
+
+@app.on_event("startup")
+async def startup_event():
+    warmup()
+
+
+# ── /reset ─────────────────────────────────────────────────────────────────────
+
+@app.post("/reset")
+async def reset():
+    """Clear the vector store — called when the user starts a new chat."""
+    from rag_engine import _get_collection
+    _get_collection(reset=True)
+    return {"ok": True}
+
+
+# ── /upload ────────────────────────────────────────────────────────────────────
+
+@app.post("/upload")
+async def upload_document(file: UploadFile = File(...)):
+    allowed = {".pdf", ".txt"}
+    ext = os.path.splitext(file.filename or "")[-1].lower()
+    if ext not in allowed:
+        raise HTTPException(400, f"Only PDF and TXT files are supported (got '{ext}')")
+
+    file_bytes = await file.read()
+    if len(file_bytes) > 20 * 1024 * 1024:
+        raise HTTPException(400, "File too large (max 20 MB)")
+
+    try:
+        stats = ingest_document(file.filename, file_bytes)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+    return {
+        "ok": True,
+        "message": f"Ingested '{stats['filename']}' — {stats['chunk_count']} chunks from {stats['char_count']:,} characters.",
+        **stats,
+    }
+
+
+# ── /chat ──────────────────────────────────────────────────────────────────────
+
+class ChatRequest(BaseModel):
+    message: str
+    pasted_context: str | None = None
+
+
+@app.post("/chat")
+async def chat(req: ChatRequest):
+    if not req.message.strip() and not req.pasted_context:
+        raise HTTPException(400, "Message cannot be empty")
+
+    context_parts = []
+
+    # 1. Retrieved chunks from uploaded document (if any)
+    if has_document():
+        chunks = retrieve(req.message, k=5)
+        if chunks:
+            context_parts.append("**From uploaded document:**\n" + "\n\n---\n\n".join(chunks))
+
+    # 2. Pasted text the user included inline
+    if req.pasted_context and req.pasted_context.strip():
+        context_parts.append("**From pasted text:**\n" + req.pasted_context.strip())
+
+    if context_parts:
+        context = "\n\n" + "\n\n===\n\n".join(context_parts)
+        user_prompt = f"Context:{context}\n\nQuestion: {req.message}"
+        reply = call_llm(SYSTEM_PROMPT_WITH_CONTEXT, user_prompt)
+    else:
+        # No document, no pasted text — answer from general knowledge
+        reply = call_llm(SYSTEM_PROMPT_NO_CONTEXT, req.message)
+
+    return {"reply": reply, "chunks_used": len(context_parts)}

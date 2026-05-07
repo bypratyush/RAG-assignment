@@ -1,0 +1,9 @@
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+python-multipart==0.0.12
+boto3==1.35.76
+chromadb==0.5.23
+pymupdf==1.24.14
+sentence-transformers==3.3.1
+langchain-text-splitters==0.3.2
+python-dotenv==1.0.1
