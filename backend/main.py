@@ -90,7 +90,8 @@ def call_llm(system: str, user_message: str) -> str:
 
 @app.on_event("startup")
 async def startup_event():
-    warmup()
+    import threading
+    threading.Thread(target=warmup, daemon=True).start()
 
 
 # ── /reset ─────────────────────────────────────────────────────────────────────

@@ -9,14 +9,12 @@ Pipeline:
 import uuid
 import fitz  # PyMuPDF
 import chromadb
-from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
+from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-# ── Embedding model (runs locally, no API key needed) ──────────────────────────
-# all-MiniLM-L6-v2: 384-dim vectors, ~22MB, fast on CPU
-EMBED_MODEL = "all-MiniLM-L6-v2"
-
-embedding_fn = SentenceTransformerEmbeddingFunction(model_name=EMBED_MODEL)
+# ── Embedding model — ONNX runtime, no PyTorch, ~50MB RAM vs 500MB+ ────────────
+# Same all-MiniLM-L6-v2 model, identical quality, fraction of the memory cost
+embedding_fn = ONNXMiniLM_L6_V2()
 
 # ── ChromaDB: in-memory, no filesystem dependency — works on any platform ──────
 chroma_client = chromadb.EphemeralClient()
@@ -122,5 +120,5 @@ def has_document() -> bool:
 
 
 def warmup():
-    """Force the embedding model to load at server startup so the first upload isn't slow."""
-    embedding_fn(["warmup"])
+    """Force the ONNX model to initialise so the first upload isn't slow."""
+    embedding_fn(["warmup"])  # triggers model download + ONNX session creation
