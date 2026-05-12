@@ -1,9 +1,11 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import Sidebar from './Sidebar';
 import ChatCard from './ChatCard';
+import NamePrompt from './NamePrompt';
 import { Message, AttachedFile, HistoryItem } from '@/types/chat';
+import { useIsMobile } from '@/hooks/useMediaQuery';
 
 const BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:8000';
 
@@ -19,22 +21,52 @@ const nextId = () => String(++msgCounter);
 export default function AppShell() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasStartedChat, setHasStartedChat] = useState(false);
-  const [isTyping, setIsTyping] = useState(false);
+  const [userName, setUserName] = useState<string | null>(null);
+  const [nameReady, setNameReady] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const isMobile = useIsMobile();
+
+  useEffect(() => {
+    const stored = typeof window !== 'undefined' ? localStorage.getItem('aura.userName') : null;
+    setUserName(stored);
+    setNameReady(true);
+  }, []);
+
+  const handleNameSubmit = useCallback((name: string) => {
+    localStorage.setItem('aura.userName', name);
+    setUserName(name);
+  }, []);
 
   const handleSend = useCallback(async (content: string, files: AttachedFile[]) => {
     if (!content.trim() && files.length === 0) return;
 
-    // Separate real files from pasted-text attachments
     const realFiles = files.filter(f => !f.pastedContent);
     const pastedTexts = files.filter(f => f.pastedContent);
+    const pastedContext = pastedTexts.map(p => p.pastedContent).join('\n\n');
 
-    // Append pasted text blocks to the message content
-    let fullContent = content;
-    for (const pt of pastedTexts) {
-      fullContent += (fullContent ? '\n\n' : '') + pt.pastedContent;
-    }
+    // 1. Show the user message immediately with the file pills visible
+    const userMsg: Message = {
+      id: nextId(),
+      role: 'user',
+      content: content || (realFiles.length > 0 ? `Uploaded ${realFiles.length} file${realFiles.length > 1 ? 's' : ''}` : 'Pasted content'),
+      timestamp: new Date(),
+      files: files.length > 0 ? files : undefined,
+    };
+    setMessages(prev => [...prev, userMsg]);
+    setHasStartedChat(true);
 
-    // If files were attached, upload them first
+    // 2. Show an animated status pill that we'll mutate in place
+    const statusId = nextId();
+    const initialStatus: 'reading' | 'thinking' = realFiles.length > 0 ? 'reading' : 'thinking';
+    setMessages(prev => [...prev, {
+      id: statusId,
+      role: 'ai',
+      content: '',
+      timestamp: new Date(),
+      status: initialStatus,
+    }]);
+
+    // 3. Upload any real files (this is the slow part — chunking, embedding, indexing)
     if (realFiles.length > 0) {
       for (const af of realFiles) {
         if (!af.file) continue;
@@ -44,43 +76,30 @@ export default function AppShell() {
           const res = await fetch(`${BACKEND}/upload`, { method: 'POST', body: form });
           const data = await res.json();
           if (!res.ok) throw new Error(data.detail ?? 'Upload failed');
-          // Show upload confirmation as a system message
-          setMessages(prev => [...prev, {
-            id: nextId(), role: 'ai',
-            content: `Document ready: ${data.message}`,
-            timestamp: new Date(),
-          }]);
-          setHasStartedChat(true);
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : 'Upload error';
-          setMessages(prev => [...prev, {
-            id: nextId(), role: 'ai',
-            content: `Upload failed: ${msg}`,
-            timestamp: new Date(),
-          }]);
-          setHasStartedChat(true);
+          // Replace the status pill with an error message
+          setMessages(prev => prev.map(m => m.id === statusId
+            ? { ...m, status: undefined, content: `Upload failed: ${msg}` }
+            : m
+          ));
+          return;
         }
       }
-      // If no text was typed alongside the files, we're done
-      if (!content.trim() && pastedTexts.length === 0) return;
+      // Transition status: reading → thinking
+      setMessages(prev => prev.map(m => m.id === statusId ? { ...m, status: 'thinking' } : m));
+
+      // If the user only uploaded without asking, drop the status pill and stop
+      if (!content.trim() && pastedTexts.length === 0) {
+        setMessages(prev => prev.map(m => m.id === statusId
+          ? { ...m, status: undefined, content: 'Document indexed. Ask me anything about it.' }
+          : m
+        ));
+        return;
+      }
     }
 
-    if (!fullContent.trim() && realFiles.length === 0) return;
-
-    // Append user message to the chat
-    const userMsg: Message = {
-      id: nextId(),
-      role: 'user',
-      content: content || `Attached ${realFiles.length} file${realFiles.length > 1 ? 's' : ''}`,
-      timestamp: new Date(),
-      files: files.length > 0 ? files : undefined,
-    };
-    setMessages(prev => [...prev, userMsg]);
-    setHasStartedChat(true);
-    setIsTyping(true);
-
-    // Call /chat — send pasted context separately so the backend can route correctly
-    const pastedContext = pastedTexts.map(p => p.pastedContent).join('\n\n');
+    // 4. Call /chat
     try {
       const res = await fetch(`${BACKEND}/chat`, {
         method: 'POST',
@@ -91,40 +110,46 @@ export default function AppShell() {
         }),
       });
       const data = await res.json();
-      setIsTyping(false);
-      setMessages(prev => [...prev, {
-        id: nextId(), role: 'ai',
-        content: data.reply ?? 'No response from server.',
-        timestamp: new Date(),
-      }]);
+      // Replace the status pill with the actual answer
+      setMessages(prev => prev.map(m => m.id === statusId
+        ? { ...m, status: undefined, content: data.reply ?? 'No response from server.' }
+        : m
+      ));
     } catch {
-      setIsTyping(false);
-      setMessages(prev => [...prev, {
-        id: nextId(), role: 'ai',
-        content: 'Could not reach the backend. Make sure the Python server is running on port 8000.',
-        timestamp: new Date(),
-      }]);
+      setMessages(prev => prev.map(m => m.id === statusId
+        ? { ...m, status: undefined, content: 'Could not reach the backend.' }
+        : m
+      ));
     }
   }, []);
 
   const handleNewChat = useCallback(async () => {
     setMessages([]);
     setHasStartedChat(false);
-    setIsTyping(false);
-    // Clear the indexed document so the new session starts fresh
     await fetch(`${BACKEND}/reset`, { method: 'POST' }).catch(() => null);
   }, []);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', height: '100%', overflow: 'hidden' }}>
-      <Sidebar onNewChat={handleNewChat} history={MOCK_HISTORY} />
-      <ChatCard
-        messages={messages}
-        hasStartedChat={hasStartedChat}
-        isTyping={isTyping}
-        onSend={handleSend}
-        onNewChat={handleNewChat}
-      />
-    </div>
+    <>
+      {nameReady && !userName && <NamePrompt onSubmit={handleNameSubmit} />}
+      <div style={{ display: 'flex', flexDirection: 'row', height: '100%', overflow: 'hidden', position: 'relative' }}>
+        <Sidebar
+          onNewChat={handleNewChat}
+          history={MOCK_HISTORY}
+          userName={userName ?? 'Guest'}
+          isMobile={isMobile}
+          isOpen={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+        />
+        <ChatCard
+          messages={messages}
+          hasStartedChat={hasStartedChat}
+          onSend={handleSend}
+          onNewChat={handleNewChat}
+          isMobile={isMobile}
+          onOpenSidebar={() => setSidebarOpen(true)}
+        />
+      </div>
+    </>
   );
 }

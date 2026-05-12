@@ -7,6 +7,10 @@ import { HistoryItem } from '@/types/chat';
 interface SidebarProps {
   onNewChat: () => void;
   history: HistoryItem[];
+  userName: string;
+  isMobile: boolean;
+  isOpen: boolean;
+  onClose: () => void;
 }
 
 function SearchIcon() {
@@ -31,23 +35,47 @@ function SunIcon() {
   );
 }
 
-export default function Sidebar({ onNewChat, history }: SidebarProps) {
+export default function Sidebar({ onNewChat, history, userName, isMobile, isOpen, onClose }: SidebarProps) {
   const [isDark, setIsDark] = useState(true);
+  const initial = userName.trim().charAt(0).toUpperCase() || '?';
+
+  // On mobile: hidden by default, slides in as overlay when isOpen
+  if (isMobile && !isOpen) return null;
+
+  const handleNewChatMobile = () => {
+    onNewChat();
+    onClose();
+  };
 
   return (
+    <>
+      {/* Mobile backdrop */}
+      {isMobile && (
+        <div
+          onClick={onClose}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 40,
+            background: 'rgba(9,8,15,0.60)',
+            backdropFilter: 'blur(4px)',
+          }}
+        />
+      )}
     <div
       style={{
-        width: 256,
+        width: isMobile ? '78%' : 256,
+        maxWidth: 300,
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
         flexShrink: 0,
-        background: 'rgba(255,255,255,0.04)',
+        background: isMobile ? 'rgba(15,12,32,0.92)' : 'rgba(255,255,255,0.04)',
         backdropFilter: 'blur(32px)',
         WebkitBackdropFilter: 'blur(32px)',
         borderRight: '1px solid rgba(255,255,255,0.09)',
         boxShadow: 'inset -1px 0 0 rgba(255,255,255,0.03)',
         overflow: 'hidden',
+        position: isMobile ? 'fixed' : 'relative',
+        top: 0, left: 0, zIndex: 50,
       }}
     >
       {/* Profile */}
@@ -63,7 +91,7 @@ export default function Sidebar({ onNewChat, history }: SidebarProps) {
               position: 'relative',
             }}
           >
-            P
+            {initial}
             <span style={{
               position: 'absolute', bottom: 0, right: 0,
               width: 10, height: 10, borderRadius: '50%',
@@ -71,8 +99,8 @@ export default function Sidebar({ onNewChat, history }: SidebarProps) {
             }} />
           </div>
           <div style={{ minWidth: 0 }}>
-            <div style={{ color: 'rgba(255,255,255,0.88)', fontSize: 13, fontWeight: 500, lineHeight: 1.3 }}>
-              Pratyush
+            <div style={{ color: 'rgba(255,255,255,0.88)', fontSize: 13, fontWeight: 500, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {userName}
             </div>
             <div style={{ color: 'rgba(255,255,255,0.35)', fontSize: 11, lineHeight: 1.3, marginTop: 2 }}>
               Personal workspace
@@ -92,7 +120,7 @@ export default function Sidebar({ onNewChat, history }: SidebarProps) {
       {/* New Chat button */}
       <div style={{ padding: '0 12px', marginBottom: 20, flexShrink: 0 }}>
         <motion.button
-          onClick={onNewChat}
+          onClick={isMobile ? handleNewChatMobile : onNewChat}
           whileTap={{ scale: 0.97 }}
           style={{
             width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -168,5 +196,6 @@ export default function Sidebar({ onNewChat, history }: SidebarProps) {
         </button>
       </div>
     </div>
+    </>
   );
 }

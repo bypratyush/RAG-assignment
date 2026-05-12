@@ -2,6 +2,19 @@
 
 interface ChatHeaderProps {
   onNewChat: () => void;
+  isMobile: boolean;
+  onOpenSidebar: () => void;
+}
+
+function MenuIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="3" y1="6" x2="21" y2="6" />
+      <line x1="3" y1="12" x2="21" y2="12" />
+      <line x1="3" y1="18" x2="21" y2="18" />
+    </svg>
+  );
 }
 
 function IconShare() {
@@ -38,12 +51,12 @@ const btnPill: React.CSSProperties = {
   ...pillStyle,
 };
 
-export default function ChatHeader({ onNewChat }: ChatHeaderProps) {
+export default function ChatHeader({ onNewChat, isMobile, onOpenSidebar }: ChatHeaderProps) {
   return (
     <div
       style={{
         height: 56, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '0 24px', flexShrink: 0,
+        padding: isMobile ? '0 14px' : '0 24px', flexShrink: 0,
         background: 'rgba(255,255,255,0.03)',
         borderBottom: '1px solid rgba(255,255,255,0.08)',
         backdropFilter: 'blur(16px)',
@@ -51,8 +64,22 @@ export default function ChatHeader({ onNewChat }: ChatHeaderProps) {
         boxShadow: 'inset 0 -1px 0 rgba(255,255,255,0.03)',
       }}
     >
-      {/* Left: title + badge */}
+      {/* Left: hamburger (mobile) + title + badge */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        {isMobile && (
+          <button
+            onClick={onOpenSidebar}
+            aria-label="Open menu"
+            style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              width: 32, height: 32, borderRadius: 8,
+              background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
+              color: 'rgba(255,255,255,0.75)', cursor: 'pointer', marginRight: 4,
+            }}
+          >
+            <MenuIcon />
+          </button>
+        )}
         <span style={{ color: 'rgba(255,255,255,0.90)', fontWeight: 600, fontSize: 14, letterSpacing: '-0.01em' }}>Aura</span>
         <span style={{
           fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 9999,
@@ -64,23 +91,27 @@ export default function ChatHeader({ onNewChat }: ChatHeaderProps) {
 
       {/* Right: actions */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <button
-          style={btnPill}
-          onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.10)'}
-          onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.06)'}
-        >
-          <IconConfig />
-          <span>Configuration</span>
-        </button>
+        {!isMobile && (
+          <>
+            <button
+              style={btnPill}
+              onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.10)'}
+              onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.06)'}
+            >
+              <IconConfig />
+              <span>Configuration</span>
+            </button>
 
-        <button
-          style={btnPill}
-          onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.10)'}
-          onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.06)'}
-        >
-          <IconShare />
-          <span>Share</span>
-        </button>
+            <button
+              style={btnPill}
+              onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.10)'}
+              onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.06)'}
+            >
+              <IconShare />
+              <span>Share</span>
+            </button>
+          </>
+        )}
 
         <button
           onClick={onNewChat}

@@ -106,19 +106,60 @@ async def reset():
 
 # ── /upload ────────────────────────────────────────────────────────────────────
 
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+DOC_EXTS = {".pdf", ".txt"}
+
+
+def extract_text_from_image(file_bytes: bytes, mime_type: str) -> str:
+    """Use a vision LLM to transcribe all text and describe the image content."""
+    import base64
+    b64 = base64.b64encode(file_bytes).decode("utf-8")
+    data_url = f"data:{mime_type};base64,{b64}"
+
+    completion = groq_client.chat.completions.create(
+        model="meta-llama/llama-4-scout-17b-16e-instruct",
+        messages=[
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": (
+                            "Transcribe ALL text visible in this image word-for-word. "
+                            "Then describe any charts, diagrams, tables, or visual elements in detail. "
+                            "Be thorough — this will be the only record of the image's content."
+                        ),
+                    },
+                    {"type": "image_url", "image_url": {"url": data_url}},
+                ],
+            }
+        ],
+        temperature=0.1,
+        max_tokens=2048,
+    )
+    return completion.choices[0].message.content
+
+
 @app.post("/upload")
 async def upload_document(file: UploadFile = File(...)):
-    allowed = {".pdf", ".txt"}
     ext = os.path.splitext(file.filename or "")[-1].lower()
-    if ext not in allowed:
-        raise HTTPException(400, f"Only PDF and TXT files are supported (got '{ext}')")
+    if ext not in DOC_EXTS and ext not in IMAGE_EXTS:
+        raise HTTPException(400, f"Unsupported file type '{ext}'. Accepted: PDF, TXT, PNG, JPG, WEBP, GIF")
 
     file_bytes = await file.read()
     if len(file_bytes) > 20 * 1024 * 1024:
         raise HTTPException(400, "File too large (max 20 MB)")
 
     try:
-        stats = ingest_document(file.filename, file_bytes)
+        if ext in IMAGE_EXTS:
+            mime = f"image/{'jpeg' if ext in ('.jpg', '.jpeg') else ext[1:]}"
+            extracted = extract_text_from_image(file_bytes, mime)
+            # Feed the extracted text into the same RAG pipeline as a .txt file
+            stats = ingest_document(file.filename, extracted.encode("utf-8"))
+            stats["source_type"] = "image"
+        else:
+            stats = ingest_document(file.filename, file_bytes)
+            stats["source_type"] = "document"
     except ValueError as e:
         raise HTTPException(422, str(e))
 

@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion';
 import { AttachedFile } from '@/types/chat';
+import { useIsMobile } from '@/hooks/useMediaQuery';
 
 interface GreetingScreenProps {
   onSend: (content: string, files: AttachedFile[]) => void;
@@ -31,6 +32,7 @@ const cardBase: React.CSSProperties = {
 };
 
 export default function GreetingScreen({ onSend }: GreetingScreenProps) {
+  const isMobile = useIsMobile();
   return (
     <div style={{
       height: '100%',
@@ -38,15 +40,15 @@ export default function GreetingScreen({ onSend }: GreetingScreenProps) {
       flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
-      padding: '32px 40px',
+      padding: isMobile ? '24px 16px' : '32px 40px',
       overflowY: 'auto',
     }}>
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 28, width: '100%', maxWidth: 640 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: isMobile ? 22 : 28, width: '100%', maxWidth: 640 }}>
 
-        {/* Orb — only animation here, no opacity initial */}
+        {/* Orb */}
         <motion.div
           style={{
-            width: 76, height: 76, borderRadius: '50%', flexShrink: 0,
+            width: isMobile ? 60 : 76, height: isMobile ? 60 : 76, borderRadius: '50%', flexShrink: 0,
             background: 'radial-gradient(circle at 28% 26%, #c4b5fd, #6366f1 50%, #1e1b4b)',
             boxShadow: '0 0 56px rgba(99,102,241,0.55), 0 0 120px rgba(99,102,241,0.18)',
           }}
@@ -56,7 +58,7 @@ export default function GreetingScreen({ onSend }: GreetingScreenProps) {
 
         {/* Greeting text */}
         <div style={{ textAlign: 'center' }}>
-          <h2 style={{ fontSize: 28, fontWeight: 600, color: 'rgba(255,255,255,0.94)', letterSpacing: '-0.02em', margin: 0, lineHeight: 1.2 }}>
+          <h2 style={{ fontSize: isMobile ? 22 : 28, fontWeight: 600, color: 'rgba(255,255,255,0.94)', letterSpacing: '-0.02em', margin: 0, lineHeight: 1.2 }}>
             Hi, there 👋
           </h2>
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.48)', marginTop: 8, lineHeight: 1.6, marginBottom: 0 }}>
@@ -64,8 +66,8 @@ export default function GreetingScreen({ onSend }: GreetingScreenProps) {
           </p>
         </div>
 
-        {/* 3 cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, width: '100%' }}>
+        {/* Cards — 3 columns on desktop, 1 column on mobile */}
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, 1fr)', gap: 12, width: '100%' }}>
 
           {/* Card 1 — dark glass */}
           <div style={{

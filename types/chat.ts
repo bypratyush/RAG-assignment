@@ -14,6 +14,7 @@ export interface Message {
   content: string;
   timestamp: Date;
   files?: AttachedFile[];
+  status?: 'reading' | 'thinking'; // when set, render as an animated status pill instead of normal text
 }
 
 export interface HistoryItem {

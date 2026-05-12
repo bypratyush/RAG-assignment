@@ -5,29 +5,44 @@ import { motion, AnimatePresence } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Message } from '@/types/chat';
+import { useIsMobile } from '@/hooks/useMediaQuery';
 
 interface MessagesAreaProps {
   messages: Message[];
-  isTyping: boolean;
 }
 
-function TypingIndicator() {
+const STATUS_LABELS: Record<NonNullable<Message['status']>, string> = {
+  reading: 'Reading document',
+  thinking: 'Analyzing',
+};
+
+function StatusPill({ status }: { status: NonNullable<Message['status']> }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 6 }}
-      style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 12, borderLeft: '2px solid rgba(255,255,255,0.15)' }}
-    >
-      {[0, 1, 2].map(i => (
-        <motion.span
-          key={i}
-          style={{ width: 6, height: 6, borderRadius: '50%', background: 'rgba(255,255,255,0.35)', display: 'block' }}
-          animate={{ y: [0, -4, 0] }}
-          transition={{ duration: 0.65, repeat: Infinity, delay: i * 0.15, ease: 'easeInOut' }}
-        />
-      ))}
-    </motion.div>
+    <div style={{
+      display: 'inline-flex', alignItems: 'center', gap: 10,
+      padding: '10px 16px', borderRadius: 999,
+      background: 'rgba(99,102,241,0.10)',
+      border: '1px solid rgba(99,102,241,0.22)',
+    }}>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        {[0, 1, 2].map(i => (
+          <motion.span
+            key={i}
+            style={{ width: 5, height: 5, borderRadius: '50%', background: '#c4b5fd', display: 'block' }}
+            animate={{ y: [0, -3, 0], opacity: [0.4, 1, 0.4] }}
+            transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.15, ease: 'easeInOut' }}
+          />
+        ))}
+      </span>
+      <motion.span
+        key={status}
+        initial={{ opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        style={{ fontSize: 13, color: 'rgba(196,181,253,0.92)', fontWeight: 500 }}
+      >
+        {STATUS_LABELS[status]}
+      </motion.span>
+    </div>
   );
 }
 
@@ -86,6 +101,9 @@ function AiMessage({ message }: { message: Message }) {
       }} />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minWidth: 0 }}>
+      {message.status ? (
+        <StatusPill status={message.status} />
+      ) : (
       <div style={{
         maxWidth: '100%',
         background: 'rgba(255,255,255,0.04)',
@@ -144,20 +162,22 @@ function AiMessage({ message }: { message: Message }) {
           {message.content}
         </ReactMarkdown>
       </div>
+      )}
       </div>
     </motion.div>
   );
 }
 
-export default function MessagesArea({ messages, isTyping }: MessagesAreaProps) {
+export default function MessagesArea({ messages }: MessagesAreaProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isTyping]);
+  }, [messages]);
 
   return (
-    <div style={{ height: '100%', overflowY: 'auto', padding: '24px 32px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div style={{ height: '100%', overflowY: 'auto', padding: isMobile ? '16px 14px' : '24px 32px', display: 'flex', flexDirection: 'column', gap: isMobile ? 16 : 20 }}>
       <AnimatePresence initial={false}>
         {messages.map(msg =>
           msg.role === 'user' ? (
@@ -165,11 +185,6 @@ export default function MessagesArea({ messages, isTyping }: MessagesAreaProps) 
           ) : (
             <AiMessage key={msg.id} message={msg} />
           )
-        )}
-        {isTyping && (
-          <motion.div key="typing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <TypingIndicator />
-          </motion.div>
         )}
       </AnimatePresence>
       <div ref={bottomRef} />

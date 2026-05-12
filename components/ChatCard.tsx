@@ -39,12 +39,13 @@ const QUICK_ACTIONS = [
 interface ChatCardProps {
   messages: Message[];
   hasStartedChat: boolean;
-  isTyping: boolean;
   onSend: (content: string, files: AttachedFile[]) => void;
   onNewChat: () => void;
+  isMobile: boolean;
+  onOpenSidebar: () => void;
 }
 
-export default function ChatCard({ messages, hasStartedChat, isTyping, onSend, onNewChat }: ChatCardProps) {
+export default function ChatCard({ messages, hasStartedChat, onSend, onNewChat, isMobile, onOpenSidebar }: ChatCardProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<AttachedFile[]>([]);
   const dragCounter = useRef(0);
@@ -97,14 +98,14 @@ export default function ChatCard({ messages, hasStartedChat, isTyping, onSend, o
         )}
       </AnimatePresence>
 
-      <ChatHeader onNewChat={onNewChat} />
+      <ChatHeader onNewChat={onNewChat} isMobile={isMobile} onOpenSidebar={onOpenSidebar} />
 
       {/* Content — no AnimatePresence opacity tricks, just conditional render */}
       <div style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
         {!hasStartedChat ? (
           <GreetingScreen onSend={onSend} />
         ) : (
-          <MessagesArea messages={messages} isTyping={isTyping} />
+          <MessagesArea messages={messages} />
         )}
       </div>
 

@@ -4,6 +4,7 @@ import { useRef, useState, useCallback, KeyboardEvent, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AttachedFile } from '@/types/chat';
 import { useSpeechInput } from '@/hooks/useSpeechInput';
+import { useIsMobile } from '@/hooks/useMediaQuery';
 
 interface InputBarProps {
   onSend: (content: string, files: AttachedFile[]) => void;
@@ -34,6 +35,7 @@ const pillStyle: React.CSSProperties = {
 };
 
 export default function InputBar({ onSend, externalFiles, onExternalFilesConsumed }: InputBarProps) {
+  const isMobile = useIsMobile();
   const [text, setText] = useState('');
   const [files, setFiles] = useState<AttachedFile[]>([]);
   const [sourceOpen, setSourceOpen] = useState(false);
@@ -100,7 +102,7 @@ export default function InputBar({ onSend, externalFiles, onExternalFilesConsume
   const sources = ['All sources', 'Uploaded PDF', 'Text files', 'URLs'];
 
   return (
-    <div style={{ padding: '12px 24px 20px', flexShrink: 0, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+    <div style={{ padding: isMobile ? '10px 12px 14px' : '12px 24px 20px', flexShrink: 0, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
       {/* Glass input container */}
       <div
         style={{
@@ -247,7 +249,7 @@ export default function InputBar({ onSend, externalFiles, onExternalFilesConsume
               </svg>
               <span>Attach</span>
             </button>
-            <input ref={fileInputRef} type="file" multiple style={{ display: 'none' }} onChange={handleFileChange} />
+            <input ref={fileInputRef} type="file" multiple accept=".pdf,.txt,.png,.jpg,.jpeg,.webp,.gif,image/*" style={{ display: 'none' }} onChange={handleFileChange} />
 
             <div style={{ position: 'relative' }}>
               {isRecording && (
