@@ -8,13 +8,23 @@ export interface AttachedFile {
   pastedContent?: string; // set when this attachment represents pasted text, not a file
 }
 
+export interface CragMeta {
+  relevant_count: number;
+  partial_count: number;
+  irrelevant_count: number;
+  rewritten_query: string | null;
+  web_search_used: boolean;
+  source: 'document' | 'web' | 'none';
+}
+
 export interface Message {
   id: string;
   role: MessageRole;
   content: string;
   timestamp: Date;
   files?: AttachedFile[];
-  status?: 'reading' | 'thinking'; // when set, render as an animated status pill instead of normal text
+  status?: 'reading' | 'thinking' | 'refining' | 'web_search';
+  crag?: CragMeta;
 }
 
 export interface HistoryItem {

@@ -12,7 +12,8 @@ from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from rag_engine import ingest_document, retrieve, has_document, warmup
+from rag_engine import ingest_document, has_document, warmup
+from crag import crag_retrieve, web_search, wants_web_search
 
 load_dotenv()
 
@@ -182,13 +183,50 @@ async def chat(req: ChatRequest):
     if not req.message.strip() and not req.pasted_context:
         raise HTTPException(400, "Message cannot be empty")
 
-    context_parts = []
+    context_parts: list[str] = []
+    crag_meta = {
+        "relevant_count": 0,
+        "partial_count": 0,
+        "irrelevant_count": 0,
+        "rewritten_query": None,
+        "web_search_used": False,
+        "source": "none",
+    }
 
-    # 1. Retrieved chunks from uploaded document (if any)
-    if has_document():
-        chunks = retrieve(req.message, k=5)
-        if chunks:
-            context_parts.append("**From uploaded document:**\n" + "\n\n---\n\n".join(chunks))
+    tavily_available = bool(os.environ.get("TAVILY_API_KEY"))
+    explicit_web = wants_web_search(req.message) and tavily_available
+    has_doc = has_document()
+
+    # 1. Run CRAG over the document whenever one is loaded — preserves doc context
+    if has_doc:
+        crag = crag_retrieve(req.message, k=8)
+        crag_meta = {
+            "relevant_count": crag["relevant_count"],
+            "partial_count": crag["partial_count"],
+            "irrelevant_count": crag["irrelevant_count"],
+            "rewritten_query": crag["rewritten_query"],
+            "web_search_used": crag["web_search_used"],
+            "source": crag["source"],
+        }
+        if crag["chunks"]:
+            label = "From web search" if crag["web_search_used"] else "From uploaded document"
+            context_parts.append(f"**{label}:**\n" + "\n\n---\n\n".join(crag["chunks"]))
+
+    # 2. Run an additional web search when:
+    #    - user explicitly asked for it, OR
+    #    - there's no document and Tavily is available, OR
+    #    - the document was loaded but produced ZERO directly-relevant chunks
+    no_strong_doc_match = has_doc and crag_meta.get("relevant_count", 0) == 0
+    need_web = explicit_web or (not has_doc and tavily_available) or no_strong_doc_match
+    already_did_web = crag_meta.get("web_search_used", False)
+
+    if need_web and not already_did_web and tavily_available:
+        web_chunks = web_search(req.message)
+        if web_chunks:
+            crag_meta["web_search_used"] = True
+            if crag_meta.get("source") in (None, "none"):
+                crag_meta["source"] = "web"
+            context_parts.append("**From web search:**\n" + "\n\n---\n\n".join(web_chunks))
 
     # 2. Pasted text the user included inline
     if req.pasted_context and req.pasted_context.strip():
@@ -199,7 +237,6 @@ async def chat(req: ChatRequest):
         user_prompt = f"Context:{context}\n\nQuestion: {req.message}"
         reply = call_llm(SYSTEM_PROMPT_WITH_CONTEXT, user_prompt)
     else:
-        # No document, no pasted text — answer from general knowledge
         reply = call_llm(SYSTEM_PROMPT_NO_CONTEXT, req.message)
 
-    return {"reply": reply, "chunks_used": len(context_parts)}
+    return {"reply": reply, **crag_meta}

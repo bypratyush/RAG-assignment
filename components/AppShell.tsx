@@ -110,9 +110,16 @@ export default function AppShell() {
         }),
       });
       const data = await res.json();
-      // Replace the status pill with the actual answer
+      const crag = data.source ? {
+        relevant_count: data.relevant_count ?? 0,
+        partial_count: data.partial_count ?? 0,
+        irrelevant_count: data.irrelevant_count ?? 0,
+        rewritten_query: data.rewritten_query ?? null,
+        web_search_used: data.web_search_used ?? false,
+        source: data.source as 'document' | 'web' | 'none',
+      } : undefined;
       setMessages(prev => prev.map(m => m.id === statusId
-        ? { ...m, status: undefined, content: data.reply ?? 'No response from server.' }
+        ? { ...m, status: undefined, content: data.reply ?? 'No response from server.', crag }
         : m
       ));
     } catch {

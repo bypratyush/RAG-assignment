@@ -14,6 +14,8 @@ interface MessagesAreaProps {
 const STATUS_LABELS: Record<NonNullable<Message['status']>, string> = {
   reading: 'Reading document',
   thinking: 'Analyzing',
+  refining: 'Refining search',
+  web_search: 'Searching the web',
 };
 
 function StatusPill({ status }: { status: NonNullable<Message['status']> }) {
@@ -163,8 +165,40 @@ function AiMessage({ message }: { message: Message }) {
         </ReactMarkdown>
       </div>
       )}
+      {message.crag && !message.status && <CragStrip meta={message.crag} />}
       </div>
     </motion.div>
+  );
+}
+
+function CragStrip({ meta }: { meta: NonNullable<Message['crag']> }) {
+  const total = meta.relevant_count + meta.partial_count + meta.irrelevant_count;
+  if (total === 0 && !meta.web_search_used && !meta.rewritten_query) return null;
+
+  const chip = (label: string, value: string | number, color: string, bg: string) => (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 4,
+      fontSize: 10, fontWeight: 500, color,
+      background: bg, padding: '3px 8px', borderRadius: 999,
+      border: `1px solid ${bg.replace(/[\d.]+\)$/, '0.30)')}`,
+    }}>
+      <span style={{ opacity: 0.7 }}>{label}</span>
+      <span>{value}</span>
+    </span>
+  );
+
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8, paddingLeft: 4 }}>
+      {meta.web_search_used && chip('🌐', 'web search', 'rgba(165,180,252,0.95)', 'rgba(99,102,241,0.16)')}
+      {meta.rewritten_query && chip('↻', 'query refined', 'rgba(196,181,253,0.95)', 'rgba(139,92,246,0.14)')}
+      {meta.source === 'document' && total > 0 && (
+        <>
+          {meta.relevant_count > 0 && chip('●', `${meta.relevant_count} relevant`, 'rgba(110,231,183,0.95)', 'rgba(16,185,129,0.13)')}
+          {meta.partial_count > 0 && chip('●', `${meta.partial_count} partial`, 'rgba(252,211,77,0.95)', 'rgba(245,158,11,0.13)')}
+          {meta.irrelevant_count > 0 && chip('●', `${meta.irrelevant_count} skipped`, 'rgba(255,255,255,0.45)', 'rgba(255,255,255,0.04)')}
+        </>
+      )}
+    </div>
   );
 }
 
